@@ -1,0 +1,13 @@
+<resources>
+    <color name="settings_background">#F5F5F7</color>
+    <color name="settings_card">#FFFFFF</color>
+    <color name="settings_heading">#606478</color>
+    <color name="active_background">#DDF3E4</color>
+    <color name="active_text">#134428</color>
+    <color name="inactive_background">#FBE3E4</color>
+    <color name="inactive_text">#772932</color>
+    <style name="SettingsTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/settings_background</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+</resources>
