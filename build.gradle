@@ -20,6 +20,17 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
     buildFeatures { compose = true }
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            if (providers.gradleProperty('useDebugSigning').isPresent()) {
+                signingConfig signingConfigs.debug
+            }
+        }
+    }
+    packaging.dex.useLegacyPackaging = true
     packaging.resources.merges += 'META-INF/xposed/*'
 }
 kotlin {
