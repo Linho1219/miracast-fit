@@ -54,7 +54,8 @@ class MainActivity : ComponentActivity() {
     private val project = "https://github.com/Linho1219/miracast-fit"
     private var generation by mutableIntStateOf(0)
     private var restarting by mutableStateOf(false)
-    private var cover by mutableStateOf(false)
+    private var cover by mutableIntStateOf(0)
+    private var audioMode by mutableIntStateOf(0)
     private var saving by mutableStateOf(false)
     private val modeObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
         override fun onChange(selfChange: Boolean) = refreshMode()
@@ -63,6 +64,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         contentResolver.registerContentObserver(Settings.Global.getUriFor(MODE_KEY), false, modeObserver)
+        contentResolver.registerContentObserver(Settings.Global.getUriFor(AUDIO_KEY), false, modeObserver)
         refreshMode()
     }
 
@@ -77,7 +79,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun refreshMode() {
-        cover = Settings.Global.getInt(contentResolver, MODE_KEY, 0) == 1
+        cover = Settings.Global.getInt(contentResolver, MODE_KEY, 0)
+        audioMode = Settings.Global.getInt(contentResolver, AUDIO_KEY, 0)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -87,6 +90,7 @@ class MainActivity : ComponentActivity() {
             MiuixTheme(controller = remember { ThemeController(ColorSchemeMode.System) }) {
                 val service by settings.service.collectAsState()
                 val active = remember(service, generation) { runCatching { "system" in service!!.scope }.getOrDefault(false) }
+                val audioScoped = remember(service, generation) { runCatching { "com.milink.service" in service!!.scope }.getOrDefault(false) }
                 val colors = MiuixTheme.colorScheme
                 val page = colorResource(R.color.settings_background)
                 val stateText = colorResource(if (active) R.color.active_text else R.color.inactive_text)
@@ -134,11 +138,22 @@ class MainActivity : ComponentActivity() {
                                     Text("模块 v" + packageManager.getPackageInfo(packageName, 0).versionName, color = stateText)
                                 }
                             }
-                            Heading("横屏投屏模式")
+                            Heading("横屏画面适配模式")
                             SettingsCard {
                                 Column(Modifier.selectableGroup()) {
-                                    ModeOption("添加黑边（默认）", false)
-                                    ModeOption("裁切", true)
+                                    ModeOption("添加黑边（系统默认）", cover != 1) { saveMode(MODE_KEY, 0) }
+                                    ModeOption("裁切", cover == 1) { saveMode(MODE_KEY, 1) }
+                                }
+                            }
+                            Heading("音频投放模式")
+                            if (service != null && !audioScoped) {
+                                Text("请在 LSPosed 中勾选小米互联通信服务（com.milink.service）", Modifier.padding(horizontal = 16.dp, vertical = 6.dp), fontSize = 14.sp)
+                            }
+                            SettingsCard {
+                                Column(Modifier.selectableGroup()) {
+                                    listOf("系统默认", "始终保持在本机", "始终投放到目标设备").forEachIndexed { index, label ->
+                                        ModeOption(label, audioMode == index) { saveMode(AUDIO_KEY, index) }
+                                    }
                                 }
                             }
                             Heading("关于")
@@ -192,14 +207,14 @@ class MainActivity : ComponentActivity() {
         )
     }
 
-    @Composable private fun ModeOption(label: String, value: Boolean) {
+    @Composable private fun ModeOption(label: String, selected: Boolean, onSelect: () -> Unit) {
         val view = LocalView.current
-        val selected = cover == value
+
         Row(
             Modifier.fillMaxWidth().heightIn(min = 58.dp)
                 .selectable(selected = selected, enabled = !saving, role = Role.RadioButton) {
                     ViewCompat.performHapticFeedback(view, HapticFeedbackConstantsCompat.SEGMENT_TICK)
-                    if (!selected) saveMode(value)
+                    if (!selected) onSelect()
                 }.padding(horizontal = 18.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -211,20 +226,20 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun saveMode(value: Boolean) {
-        val mode = if (value) 1 else 0
+    private fun saveMode(key: String, mode: Int) {
         saving = true
         lifecycleScope.launch {
             val ok = withContext(Dispatchers.IO) {
                 if (checkSelfPermission(android.Manifest.permission.WRITE_SECURE_SETTINGS) == PackageManager.PERMISSION_GRANTED) {
-                    runCatching { Settings.Global.putInt(contentResolver, MODE_KEY, mode) }.getOrDefault(false)
+                    runCatching { Settings.Global.putInt(contentResolver, key, mode) }.getOrDefault(false)
                 } else {
-                    runRoot("settings put global $MODE_KEY $mode")
+                    runRoot("settings put global $key $mode")
                 }
             }
             refreshMode()
             saving = false
-            val message = if (ok && cover == value) "已保存，旋转屏幕或重新投屏后生效"
+            val message = if (ok && Settings.Global.getInt(contentResolver, key, 0) == mode)
+                if (key == AUDIO_KEY) "已保存，Miracast 投屏时生效" else "已保存，旋转屏幕或重新投屏后生效"
                           else "保存失败，请在 KernelSU 中授予 Miracast Fit 超级用户权限"
             Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
         }

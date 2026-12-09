@@ -15,6 +15,21 @@ public final class MirrorModule extends XposedModule {
     @Override
     public void onSystemServerStarting(SystemServerStartingParam param) {
         try {
+            Class<?> service = param.getClassLoader().loadClass("com.android.server.audio.AudioService");
+            Field ctx = field(service, "mContext");
+            hook(service.getDeclaredMethod("systemReady")).intercept(chain -> {
+                Object result = chain.proceed();
+                try {
+                    new MediaRoutePolicy((Context) ctx.get(chain.getThisObject())).start();
+                } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+                    Log.w(TAG, "Could not initialize media routing", e);
+                }
+                return result;
+            });
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+            Log.w(TAG, "Unsupported audio framework", e);
+        }
+        try {
             ClassLoader loader = param.getClassLoader();
             Class<?> recorder = Class.forName("com.android.server.wm.ContentRecorder", false, loader);
             Field target = field(recorder, "mDisplayContent");
@@ -77,6 +92,16 @@ public final class MirrorModule extends XposedModule {
             Log.i(TAG, "Installed mirror scale hook");
         } catch (Exception | LinkageError e) {
             Log.w(TAG, "Unsupported display framework", e);
+        }
+    }
+
+    @Override
+    public void onPackageReady(PackageReadyParam param) {
+        if (!"com.milink.service".equals(param.getPackageName())) return;
+        try {
+            new CastAudio(this, param.getClassLoader()).install();
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+            Log.w(TAG, "Unsupported MiLink audio routing", e);
         }
     }
 

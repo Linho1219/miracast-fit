@@ -23,3 +23,4 @@ class SettingsApp : Application(), XposedServiceHelper.OnServiceListener {
 }
 
 const val MODE_KEY = "miracast_fit_landscape_cover"
+const val AUDIO_KEY = "miracast_fit_audio_mode"
