@@ -48,17 +48,27 @@ public final class MirrorModule extends XposedModule {
                     if (sw <= sh || sh <= 0 || dw <= dh || dh <= 0) return result;
                     Object instance = chain.getThisObject();
                     Object source = recorded.get(instance);
-                    if (!display.isInstance(source) || sourceId.getInt(source) != 0) return result;
+                    if (!display.isInstance(source)) return result;
                     Object destination = target.get(instance);
                     Object di = info.invoke(destination);
                     String id = (String) uniqueId.get(di);
                     // Display.TYPE_WIFI is hidden in the public SDK.
                     if (type.getInt(di) != 3 || id == null || !id.startsWith("wifi:")) return result;
+                    int sourceDisplayId = sourceId.getInt(source);
+                    if (sourceDisplayId != 0) {
+                        // MiLink runs the cast app on a separate display whose ID changes per session.
+                        Object sourceInfo = info.invoke(source);
+                        if (type.getInt(sourceInfo) != 5 // Display.TYPE_VIRTUAL
+                                || !"com.milink.service".equals(field(sourceInfo.getClass(), "ownerPackageName").get(sourceInfo))
+                                || !"com.miui.miracast_extended_screen".equals(field(sourceInfo.getClass(), "name").get(sourceInfo))) {
+                            return result;
+                        }
+                    }
                     Context ctx = (Context) context.get(wm.get(destination));
                     if (Settings.Global.getInt(ctx.getContentResolver(), SettingsAppKt.MODE_KEY, 0) != 1) return result;
                     float cover = Math.max((float) dw / sw, (float) dh / sh);
                     ((PointF) args.get(8)).set(cover, cover);
-                    Log.i(TAG, "Cover " + sw + "x" + sh + " -> " + dw + "x" + dh);
+                    Log.i(TAG, "Cover " + sw + "x" + sh + " -> " + dw + "x" + dh + " from display " + sourceDisplayId);
                 } catch (Exception e) {
                     Log.w(TAG, "Could not adjust mirror scale", e);
                 }
